@@ -4,6 +4,78 @@ import type { QueueEntry2 } from "../model";
 
 let ffmpegInstance: FFmpeg | null = null;
 
+const MICROS_PER_SECOND = 1_000_000;
+const MAX_FPS = 60;
+
+interface TimelineEntry {
+  asset: QueueEntry2;
+  frameIndex: number;
+  endUs: number;
+  keyFrame: boolean;
+}
+
+function frameDurationInMs(frame: QueueEntry2["frames"][number], asset: QueueEntry2): number {
+  // still images use the whole asset duration; gif frames use their delay scaled by speed
+  return frame.delayInMs === -1 ? asset.duration * 1000 : frame.delayInMs / 2 ** asset.speed;
+}
+
+// pick a rate that fits the shortest scaled frame, capped at 60
+function deriveFps(assets: QueueEntry2[]): number {
+  let shortest = Infinity;
+  for (const asset of assets) {
+    for (const frame of asset.frames) {
+      const duration = frameDurationInMs(frame, asset);
+      // zero delays cannot define a frame rate
+      if (duration > 0) {
+        shortest = Math.min(shortest, duration);
+      }
+    }
+  }
+
+  // no positive durations means there is no rate to derive, so use a fixed fallback
+  if (!Number.isFinite(shortest)) {
+    return 30;
+  }
+  return Math.min(MAX_FPS, Math.max(1, Math.ceil(1000 / shortest)));
+}
+
+// flatten every asset's looping frames into one ordered list with absolute end times
+function buildTimeline(assets: QueueEntry2[]): { entries: TimelineEntry[]; durationUs: number } {
+  const entries: TimelineEntry[] = [];
+  let cursorUs = 0; // end time of the last entry
+
+  for (const asset of assets) {
+    const targetUs = asset.duration * MICROS_PER_SECOND;
+    // skip assets with no frames or no playback time
+    if (asset.frames.length === 0 || targetUs <= 0) {
+      continue;
+    }
+
+    let assetUs = 0; // time emitted for this asset so far
+    let frameIndex = 0;
+
+    // loop the frames until the asset duration is filled; the last frame may overrun
+    while (assetUs < targetUs) {
+      const frameDurationMs = frameDurationInMs(asset.frames[frameIndex], asset);
+      // use whole microseconds and never emit a zero-length frame
+      const frameDurationUs = Math.max(1, Math.round(frameDurationMs * 1000));
+
+      entries.push({
+        asset,
+        frameIndex,
+        endUs: cursorUs + frameDurationUs,
+        keyFrame: frameIndex === 0, // first frame of each loop is independently decodable
+      });
+
+      cursorUs += frameDurationUs;
+      assetUs += frameDurationUs;
+      frameIndex = (frameIndex + 1) % asset.frames.length; // wrap to restart the loop
+    }
+  }
+
+  return { entries, durationUs: cursorUs };
+}
+
 async function getFfmpeg() {
   if (ffmpegInstance) {
     return ffmpegInstance;
@@ -29,15 +101,22 @@ export async function encodeVideo(
   useFfmpeg: boolean,
   rotation: number,
 ): Promise<Blob> {
+  // every frame uses the first asset's dimensions
   const sourceW = assets[0].width;
   const sourceH = assets[0].height;
 
+  // scale down, then round down to even numbers because h264 needs even dimensions
   let targetW = Math.floor(sourceW * resizeFactor);
   let targetH = Math.floor(sourceH * resizeFactor);
 
   targetW = targetW % 2 === 0 ? targetW : targetW - 1;
   targetH = targetH % 2 === 0 ? targetH : targetH - 1;
 
+  // fixed output grid: one frame every slotUs microseconds
+  const fps = deriveFps(assets);
+  const slotUs = Math.round(MICROS_PER_SECOND / fps);
+
+  // source-size canvas holds the decoded frame; multiplied canvas is what we encode
   const multipliedCanvas = new OffscreenCanvas(targetW, targetH);
   const multipliedCtx = multipliedCanvas.getContext("2d")!;
   multipliedCtx.imageSmoothingEnabled = false;
@@ -53,6 +132,7 @@ export async function encodeVideo(
       width: multipliedCanvas.width,
       height: multipliedCanvas.height,
       rotation: rotation as 90,
+      frameRate: fps,
     },
     fastStart: "in-memory",
   });
@@ -67,6 +147,7 @@ export async function encodeVideo(
     width: targetW,
     height: targetH,
     bitrate: 64_000_000,
+    framerate: fps,
   };
 
   const { supported } = await VideoEncoder.isConfigSupported(encoderConfig);
@@ -86,65 +167,63 @@ export async function encodeVideo(
   try {
     encoder.configure(encoderConfig);
 
-    let totalRenderTimeInMs = 0;
-    assets.forEach((currentAsset) => {
-      const targetDurationInMs = currentAsset.duration * 1000;
-      if (currentAsset.frames.length === 0 || targetDurationInMs <= 0) {
-        return;
+    const { entries, durationUs } = buildTimeline(assets);
+    // ceil keeps the last, partly covered slot instead of truncating the final frame
+    const totalSlots = Math.ceil(durationUs / slotUs);
+
+    let entryIdx = 0; // walks the timeline in order
+    let cachedEntryIdx = -1; // last entry whose ImageData was built
+    let imageData: ImageData | null = null;
+
+    // every slot has the same timestamp delta and duration, so the output is cfr
+    for (let slot = 0; slot < totalSlots; slot++) {
+      const timestampUs = slot * slotUs;
+      // advance to the logical frame covering this slot
+      while (entryIdx < entries.length - 1 && timestampUs >= entries[entryIdx].endUs) {
+        entryIdx++;
       }
 
-      let totalAssetTimeInMs = 0;
-      let loopFrameIdx = 0;
-
-      // continuous loop until we match the duration needed
-      // may overrun, that's intentional, avoids truncated frames
-      while (totalAssetTimeInMs < targetDurationInMs) {
-        const loopFrame = currentAsset.frames[loopFrameIdx];
-
-        let frameDurationInMs = targetDurationInMs;
-        if (loopFrame.delayInMs !== -1) {
-          frameDurationInMs = loopFrame.delayInMs / 2 ** currentAsset.speed;
-        }
-
-        // draw frame into canvas
-        const imageData = new ImageData(
-          loopFrame.data as ImageDataArray,
-          currentAsset.width,
-          currentAsset.height,
+      const entry = entries[entryIdx];
+      const newEntry = entryIdx !== cachedEntryIdx;
+      if (newEntry) {
+        // build ImageData only when the logical frame changes
+        const frame = entry.asset.frames[entry.frameIndex];
+        imageData = new ImageData(
+          frame.data as ImageDataArray,
+          entry.asset.width,
+          entry.asset.height,
         );
-
-        originalCtx.clearRect(0, 0, originalCanvas.width, originalCanvas.height);
-        originalCtx.putImageData(imageData, 0, 0);
-
-        multipliedCtx.clearRect(0, 0, multipliedCanvas.width, multipliedCanvas.height);
-        multipliedCtx.drawImage(
-          originalCanvas,
-          0,
-          0,
-          originalCanvas.width * resizeFactor,
-          originalCanvas.height * resizeFactor,
-        );
-
-        // render canvas into video frame
-        const vf = new VideoFrame(multipliedCanvas, {
-          timestamp: totalRenderTimeInMs * 1000,
-          duration: frameDurationInMs * 1000,
-        });
-
-        // encode
-        encoder.encode(vf, { keyFrame: loopFrameIdx === 0 });
-        vf.close();
-
-        if (encoderError) {
-          throw encoderError;
-        }
-
-        // update time and index
-        totalRenderTimeInMs += frameDurationInMs;
-        totalAssetTimeInMs += frameDurationInMs;
-        loopFrameIdx = (loopFrameIdx + 1) % currentAsset.frames.length;
+        cachedEntryIdx = entryIdx;
       }
-    });
+
+      // draw at source size, then scale into the encoded canvas
+      originalCtx.clearRect(0, 0, originalCanvas.width, originalCanvas.height);
+      originalCtx.putImageData(imageData!, 0, 0);
+
+      multipliedCtx.clearRect(0, 0, multipliedCanvas.width, multipliedCanvas.height);
+      multipliedCtx.drawImage(
+        originalCanvas,
+        0,
+        0,
+        originalCanvas.width * resizeFactor,
+        originalCanvas.height * resizeFactor,
+      );
+
+      // fixed duration keeps timestamps evenly spaced
+      const vf = new VideoFrame(multipliedCanvas, {
+        timestamp: timestampUs,
+        duration: slotUs,
+      });
+
+      // keyframe only on the first slot of a loop start
+      encoder.encode(vf, { keyFrame: newEntry && entry.keyFrame });
+      vf.close();
+
+      // surface async encoder failures
+      if (encoderError) {
+        throw encoderError;
+      }
+    }
 
     // finalize all video
     await encoder.flush();
