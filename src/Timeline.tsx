@@ -8,7 +8,7 @@ export function Timeline() {
   const queue = useQueueStore((state) => state.queue);
   const moveQueue = useQueueStore((state) => state.moveQueue);
 
-  const size = 240;
+  const size = 80;
   const timelineRef = useRef<HTMLDivElement>(null);
 
   const timeSpans = useMemo(() => {

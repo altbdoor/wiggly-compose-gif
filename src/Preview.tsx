@@ -136,11 +136,11 @@ export function Preview() {
           src={videoSrc}
           onPlay={() => setIsPlaying(true)}
           onPause={() => setIsPlaying(false)}
-          onTimeUpdate={(evt) => {
-            if (!isPlaying) {
-              setCurrentTime(evt.currentTarget.currentTime);
-            }
-          }}
+          // onTimeUpdate={(evt) => {
+          //   if (!isPlaying) {
+          //     setCurrentTime(evt.currentTarget.currentTime);
+          //   }
+          // }}
           onLoadedData={(evt) => {
             const { videoWidth, videoHeight, duration } = evt.currentTarget;
             setMetadata((prev) => ({
