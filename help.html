@@ -108,6 +108,20 @@
 
     Some browsers (notably Firefox on Windows) produce MP4 files that won't play back in other apps. This option re-encodes the video through `FFmpeg.wasm` (loaded from a CDN, ~3MB download), which should fix compatibility issues. Technically it's _visually lossless_ at CRF 16.
 
+1. **How do I add and edit subtitles?**
+
+    Click "+ Add subs" in the subtitle lane. Hover over an item to edit its text, duration, or to remove it. Drag and drop items to reorder.
+
+    Subtitles are _not_ burned into the video. (At least with my limited skills, burning them in is a little wonky right now.)
+
+1. **What does Align subs do?**
+
+    Maps each image duration into a blank subtitle. Kinda helps to pre-align the subtitles to the video.
+
+1. **How do I download subtitles?**
+
+    Click "SRT" to download the subtitle entries as an `.srt` file.
+
 1. **Why is encoding slow?**
 
     Video encoding is CPU-intensive. The FFmpeg option adds a second encoding pass. Rendering time depends on total image duration, dimensions, and your hardware.
