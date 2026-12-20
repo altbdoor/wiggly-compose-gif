@@ -2,12 +2,14 @@ import { type ChangeEventHandler } from "react";
 import { DURATION_MAX, DURATION_MIN, SPEED_MAX, SPEED_MIN } from "./constants";
 import { decodeImage } from "./util/decode-image";
 import { useQueueStore } from "./util/queue-store";
+import { useSubtitleStore } from "./util/subtitle-store";
 
 export function Controls() {
   const setQueue = useQueueStore((state) => state.setQueue);
   const appendQueue = useQueueStore((state) => state.appendQueue);
   const updateQueue = useQueueStore((state) => state.updateQueue);
   const reverseQueue = useQueueStore((state) => state.reverseQueue);
+  const setSubtitles = useSubtitleStore((state) => state.setSubtitles);
 
   const handleChange: ChangeEventHandler<HTMLInputElement> = async (evt) => {
     const files = Array.from(evt.currentTarget.files ?? []);
@@ -52,7 +54,11 @@ export function Controls() {
       </button>
 
       <button type="button" className="btn btn-secondary" onClick={() => setQueue([])}>
-        Clear
+        Clear GIFs
+      </button>
+
+      <button type="button" className="btn btn-secondary" onClick={() => setSubtitles([])}>
+        Clear subs
       </button>
 
       <div className="controls__item" role="form">

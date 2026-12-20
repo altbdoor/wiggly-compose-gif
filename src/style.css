@@ -69,7 +69,7 @@ body {
   timeline
 ======================================== */
 .timeline {
-  height: 180px;
+  height: 200px;
   width: 100%;
   overflow-x: scroll;
   --slot-height: 6rem;
@@ -136,21 +136,32 @@ body {
 
 .timeline__item-object {
   background-color: var(--bs-gray-700);
-  padding: 0.25rem;
   border: 2px solid var(--bs-body-bg);
   overflow: hidden;
-  height: var(--slot-height);
   border-radius: var(--bs-border-radius-lg);
   transition: all 0.2s ease;
 }
+.timeline__item-object--queue {
+  padding: 0.25rem;
+  height: var(--slot-height);
+  --hover-color: var(--bs-yellow);
+}
+.timeline__item-object--subs {
+  padding: 0 0.25rem;
+  height: 30px;
+  --hover-color: var(--bs-blue);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .timeline__item:hover > .timeline__item-object {
-  background-color: var(--bs-yellow);
-  border-color: var(--bs-yellow);
+  background-color: var(--hover-color);
+  border-color: var(--hover-color);
 }
 
 .timeline__item--dragging > .timeline__item-object {
-  background-color: var(--bs-yellow);
-  border-color: var(--bs-yellow);
+  background-color: var(--hover-color);
+  border-color: var(--hover-color);
   opacity: 0.7;
   transform: rotate(-4deg);
 }

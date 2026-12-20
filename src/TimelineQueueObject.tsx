@@ -18,7 +18,7 @@ import { DURATION_MAX, DURATION_MIN, SPEED_MAX, SPEED_MIN } from "./constants";
 import type { QueueEntry2 } from "./model";
 import { useQueueStore } from "./util/queue-store";
 
-interface TimelineObjectProps extends Pick<
+interface TimelineQueueObjectProps extends Pick<
   QueueEntry2,
   "id" | "previewUrl" | "speed" | "duration"
 > {
@@ -26,14 +26,14 @@ interface TimelineObjectProps extends Pick<
   isDragging: boolean;
 }
 
-export function TimelineObject({
+export function TimelineQueueObject({
   id,
   previewUrl,
   speed,
   duration,
   size,
   isDragging,
-}: TimelineObjectProps) {
+}: TimelineQueueObjectProps) {
   const updateQueue = useQueueStore((state) => state.updateQueue);
   const copyQueue = useQueueStore((state) => state.copyQueue);
   const removeQueue = useQueueStore((state) => state.removeQueue);
@@ -68,7 +68,7 @@ export function TimelineObject({
   return (
     <>
       <div
-        className="timeline__item-object"
+        className="timeline__item-object timeline__item-object--queue"
         style={{ width: duration * size }}
         ref={refs.setReference}
         {...getReferenceProps()}

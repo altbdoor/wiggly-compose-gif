@@ -3,6 +3,8 @@ import { useQueueStore } from "./util/queue-store";
 import { useVideoStore } from "./util/video-store";
 import { encodeVideo } from "./util/encode-video";
 import { create, revoke } from "./util/blob-url-manager";
+import { useSubtitleStore } from "./util/subtitle-store";
+import { generateFile } from "./util/subtitles";
 
 const FACTORS = [0.5, 1, 2, 3, 4];
 const ROTATIONS = [0, 90, 180, 270];
@@ -77,6 +79,11 @@ export function Preview() {
     };
   }, [queue, rotate, factor, useFfmpeg]);
 
+  const subtitles = useSubtitleStore((state) => state.subtitles);
+  const downloadSubtitle = () => {
+    generateFile(subtitles);
+  };
+
   return (
     <div className="preview">
       <div className="preview__controls">
@@ -123,6 +130,9 @@ export function Preview() {
         <a href={videoSrc} download="compiled.mp4" className="btn btn-info btn-sm">
           Download
         </a>
+        <button type="button" className="btn btn-outline-info btn-sm" onClick={downloadSubtitle}>
+          SRT
+        </button>
       </div>
       <div className="preview__video">
         <video
