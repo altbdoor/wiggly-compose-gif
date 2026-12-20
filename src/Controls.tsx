@@ -9,6 +9,7 @@ export function Controls() {
   const appendQueue = useQueueStore((state) => state.appendQueue);
   const updateQueue = useQueueStore((state) => state.updateQueue);
   const reverseQueue = useQueueStore((state) => state.reverseQueue);
+  const queue = useQueueStore((state) => state.queue);
   const setSubtitles = useSubtitleStore((state) => state.setSubtitles);
 
   const handleChange: ChangeEventHandler<HTMLInputElement> = async (evt) => {
@@ -36,6 +37,16 @@ export function Controls() {
     updateQueue({ [key]: Number(valTrim) });
   };
 
+  const alignQueueToSubs = () => {
+    setSubtitles(
+      queue.map(({ duration }) => ({
+        id: crypto.randomUUID(),
+        text: "",
+        duration,
+      })),
+    );
+  };
+
   return (
     <div className="controls">
       <label className="btn btn-primary">
@@ -55,10 +66,6 @@ export function Controls() {
 
       <button type="button" className="btn btn-secondary" onClick={() => setQueue([])}>
         Clear GIFs
-      </button>
-
-      <button type="button" className="btn btn-secondary" onClick={() => setSubtitles([])}>
-        Clear subs
       </button>
 
       <div className="controls__item" role="form">
@@ -106,6 +113,14 @@ export function Controls() {
           <span className="input-group-text">s</span>
         </div>
       </div>
+
+      <button type="button" className="btn btn-secondary" onClick={() => setSubtitles([])}>
+        Clear subs
+      </button>
+
+      <button type="button" className="btn btn-secondary" onClick={alignQueueToSubs}>
+        Align subs
+      </button>
 
       <div className="controls__extra">
         <a className="btn btn-secondary btn-sm" href="./help.html">
