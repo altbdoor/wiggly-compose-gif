@@ -10,7 +10,7 @@ async function getFfmpeg() {
   }
 
   // 1.10MB gzipped, total 2.89MB
-  const hash = "d08d877ed3e78b1d05f9edee9ad42a31d1dbb34c";
+  const hash = "5a9e54e74f669f846eba5ba70f698f66add6c7de";
   const cdnUrl = `https://cdn.jsdelivr.net/gh/altbdoor/ffmpeg-wasm-custom@${hash}/esm`;
 
   const { FFmpeg } = await import("@ffmpeg/ffmpeg");
